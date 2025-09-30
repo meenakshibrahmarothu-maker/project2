@@ -1,0 +1,10 @@
+applications:
+- name: project2
+  memory: 256M
+  buildpack: nodejs_buildpack
+  command: npm start
+  instances: 1
+  random-route: true
+
+
+

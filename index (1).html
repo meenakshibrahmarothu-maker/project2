@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Fiori Weather App (single HTML)</title>
+
+  <!-- UI5 bootstrap -->
+  <script
+    id="sap-ui-bootstrap"
+    src="https://ui5.sap.com/resources/sap-ui-core.js"
+    data-sap-ui-theme="sap_fiori_3"
+    data-sap-ui-libs="sap.m,sap.ui.core,sap.ui.layout"
+    data-sap-ui-compatVersion="edge"
+    data-sap-ui-preload="async">
+  </script>
+
+  <style>
+    html, body { height:100%; margin:0; padding:16px; font-family: "72", "72full", Arial, sans-serif; }
+    #content { height:100%; }
+    .small-gap { margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div id="content"></div>
+
+  <script>
+    sap.ui.getCore().attachInit(function () {
+      // create weather model (named model)
+      var oWeatherModel = new sap.ui.model.json.JSONModel({
+        city: "",
+        temperature: "",
+        condition: "",
+        lastFetchTime: "",
+        savedCities: []
+
+      });
+
+      sap.ui.getCore().setModel(oWeatherModel, "weatherModel");
+
+      // Helper: show toast
+      function toast(msg) { sap.m.MessageToast.show(msg); }
+
+      // Controls
+      var oCityInput = new sap.m.Input("cityInput", {
+        placeholder: "Enter city (e.g. London)",
+        width: "320px",
+        liveChange: function (oEvt) {
+          var v = oEvt.getParameter("value");
+          sap.ui.getCore().getModel("weatherModel").setProperty("/city", v);
+        }
+      });
+
+      var oFetchBtn = new sap.m.Button({
+        text: "Fetch Weather",
+        type: "Emphasized",
+        press: onFetch
+      });
+
+      // Header panel showing City / Temperature / Condition
+      var oHeaderPanel = new sap.m.Panel({
+        headerText: "Current Weather",
+        expandable: false,
+        content: [
+          new sap.m.VBox({
+            width: "100%",
+            items: [
+              new sap.m.HBox({ justifyContent: "SpaceBetween", items: [
+                new sap.m.Text({ text: "City:", design: "Bold" }),
+                new sap.m.Text({ text: "{weatherModel>/city}" })
+              ]}),
+              new sap.m.HBox({ justifyContent: "SpaceBetween", items: [
+                new sap.m.Text({ text: "Temperature:", design: "Bold" }),
+                new sap.m.Text({ text: "{weatherModel>/temperature}" })
+              ]}),
+              new sap.m.HBox({ justifyContent: "SpaceBetween", items: [
+                new sap.m.Text({ text: "Condition:", design: "Bold" }),
+                new sap.m.Text({ text: "{weatherModel>/condition}" })
+              ]}),
+              new sap.m.HBox({ justifyContent: "End", items: [
+                new sap.m.Text({ text: "{weatherModel>/lastFetchTime}", tooltip: "Last fetched" })
+              ]})
+            ]
+          })
+        ]
+      }).addStyleClass("small-gap");
+
+      // CRUD buttons
+      var oCreateBtn = new sap.m.Button({ text: "Create", press: onCreate });
+      var oUpdateBtn = new sap.m.Button({ text: "Update", press: onUpdate }).addStyleClass("sapUiTinyMarginBegin");
+      var oDeleteBtn = new sap.m.Button({ text: "Delete", type: "Reject", press: onDelete }).addStyleClass("sapUiTinyMarginBegin");
+
+      // Saved cities table with row select
+      var oTable = new sap.m.Table("savedTable", {
+        headerText: "Saved Cities",
+        mode: "SingleSelectMaster",
+        columns: [
+          new sap.m.Column({ header: new sap.m.Label({ text: "City" }) }),
+          new sap.m.Column({ header: new sap.m.Label({ text: "Temperature" }) }),
+          new sap.m.Column({ header: new sap.m.Label({ text: "Condition" }) })
+        ],
+        itemPress: function (oEvent) {
+          var oItem = oEvent.getParameter("listItem");
+          var ctx = oItem.getBindingContext("weatherModel");
+          var data = ctx.getObject();
+          // load into header
+          oWeatherModel.setProperty("/city", data.city);
+          oWeatherModel.setProperty("/temperature", data.temperature);
+          oWeatherModel.setProperty("/condition", data.condition);
+        }
+      });
+
+      var oTemplate = new sap.m.ColumnListItem({
+        cells: [
+          new sap.m.Text({ text: "{weatherModel>city}" }),
+          new sap.m.Text({ text: "{weatherModel>temperature}" }),
+          new sap.m.Text({ text: "{weatherModel>condition}" })
+        ]
+      });
+      oTable.bindItems("weatherModel>/savedCities", oTemplate);
+
+      // Page
+      var oPage = new sap.m.Page({
+        title: "Fiori Weather App (HTML)",
+        content: [
+          new sap.m.HBox({ alignItems: "Center", items: [ oCityInput, oFetchBtn ]}).addStyleClass("small-gap"),
+          oHeaderPanel,
+          new sap.m.HBox({ items: [ oCreateBtn, oUpdateBtn, oDeleteBtn ]}).addStyleClass("small-gap"),
+          oTable
+        ]
+      });
+
+      oPage.placeAt("content");
+
+      // --- Functions: Fetch + CRUD (client-side) ---
+
+      function onFetch() {
+        var sCity = oWeatherModel.getProperty("/city") || oCityInput.getValue();
+        if (!sCity) { toast("Please enter a city"); return; }
+
+        // <<< REPLACE YOUR_KEY with your actual OpenWeatherMap API key >>>
+        var API_KEY = "YOUR_KEY";
+        var sUrl = "https://api.openweathermap.org/data/2.5/weather?q=" + encodeURIComponent(sCity) + "&appid=" + API_KEY + "&units=metric";
+
+        fetch(sUrl)
+          .then(function (resp) {
+            if (!resp.ok) throw new Error("City not found or API error (" + resp.status + ")");
+            return resp.json();
+          })
+          .then(function (data) {
+            var sName = data.name || sCity;
+            var sTemp = (data.main && data.main.temp !== undefined) ? data.main.temp + " °C" : "";
+            var sCond = (data.weather && data.weather[0] && data.weather[0].description) ? data.weather[0].description : "";
+
+            oWeatherModel.setProperty("/city", sName);
+            oWeatherModel.setProperty("/temperature", sTemp);
+            oWeatherModel.setProperty("/condition", sCond);
+            oWeatherModel.setProperty("/lastFetchTime", new Date().toLocaleString());
+            toast("Weather fetched for " + sName);
+          })
+          .catch(function (err) {
+            sap.m.MessageBox.error("Fetch failed: " + err.message);
+          });
+      }
+
+      function onCreate() {
+        var city = oWeatherModel.getProperty("/city");
+        var temp = oWeatherModel.getProperty("/temperature");
+        var cond = oWeatherModel.getProperty("/condition");
+        if (!city || !temp || !cond) { toast("Fetch weather first"); return; }
+
+        var arr = oWeatherModel.getProperty("/savedCities") || [];
+        if (arr.some(function(i){ return i.city.toLowerCase() === city.toLowerCase(); })) {
+          toast("City already saved");
+          return;
+        }
+        arr.push({ city: city, temperature: temp, condition: cond });
+        oWeatherModel.setProperty("/savedCities", arr);
+        toast("City saved");
+      }
+
+      function onUpdate() {
+        var city = oWeatherModel.getProperty("/city");
+        if (!city) { toast("No city selected to update"); return; }
+        var arr = oWeatherModel.getProperty("/savedCities") || [];
+        var idx = arr.findIndex(function(i){ return i.city.toLowerCase() === city.toLowerCase(); });
+        if (idx === -1) { toast("City not found in saved list"); return; }
+        arr[idx].temperature = oWeatherModel.getProperty("/temperature");
+        arr[idx].condition = oWeatherModel.getProperty("/condition");
+        oWeatherModel.setProperty("/savedCities", arr);
+        toast("Saved city updated");
+      }
+
+      function onDelete() {
+        var city = oWeatherModel.getProperty("/city");
+        if (!city) { toast("No city selected to delete"); return; }
+        var arr = oWeatherModel.getProperty("/savedCities") || [];
+        var filtered = arr.filter(function(i){ return i.city.toLowerCase() !== city.toLowerCase(); });
+        oWeatherModel.setProperty("/savedCities", filtered);
+        toast("City deleted (if it existed)");
+      }
+
+    }); // end attachInit
+  </script>
+</body>
+</html>

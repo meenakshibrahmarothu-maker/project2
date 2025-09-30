@@ -1,0 +1,17 @@
+<mvc:View
+    controllerName="fiori.weatherapp.controller.Main"
+    xmlns:mvc="sap.ui.core.mvc"
+    xmlns="sap.m"
+    xmlns:layout="sap.ui.layout">
+    
+    <VBox renderType="Bare" class="sapUiContentPadding">
+        <!-- Input + Create button -->
+        <HBox justifyContent="Start" alignItems="Center" width="50%">
+            <Input id="cityInput" placeholder="{i18n>enterCity}"/>
+            <Button text="{i18n>create}" type="Accept" press=".onCreate"/>
+        </HBox>
+
+        <!-- City weather list -->
+        <VBox id="cityList" renderType="Bare"/>
+    </VBox>
+</mvc:View>
